@@ -10,6 +10,53 @@ type OrderType = "delivery" | "pickup";
 
 const PICKUP_ADDRESS = "464-Sirhindi Road, Near Gourmet Bakers, First Round About, Samanabad, Lahore";
 
+// The visitor's choice is kept in localStorage so the modal is shown once, not on
+// every page or visit. sessionStorage is still written for anything that reads it there.
+const LOCATION_STORAGE_KEY = "userLocation";
+
+type Coords = { lat: number; lng: number };
+
+function readSavedLocation(): string | null {
+  try {
+    const saved = localStorage.getItem(LOCATION_STORAGE_KEY);
+    if (saved) return saved;
+    // Visitors who picked a location before this change only have it in sessionStorage.
+    const legacy = sessionStorage.getItem(LOCATION_STORAGE_KEY);
+    if (legacy) localStorage.setItem(LOCATION_STORAGE_KEY, legacy);
+    return legacy;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocation(orderType: OrderType, address: string, coordinates: Coords | null) {
+  const value = JSON.stringify({
+    orderType,
+    city: "Lahore",
+    deliveryZone: "Samanabad",
+    branch: "Zee Food Gallery - Samanabad",
+    address,
+    coordinates,
+    timestamp: new Date().toISOString(),
+  });
+  try {
+    localStorage.setItem(LOCATION_STORAGE_KEY, value);
+    sessionStorage.setItem(LOCATION_STORAGE_KEY, value);
+  } catch {
+    // Storage can be blocked (private mode); the modal simply shows again next visit.
+  }
+}
+
+async function isGeolocationGranted(): Promise<boolean> {
+  try {
+    if (!navigator.permissions?.query) return false;
+    const status = await navigator.permissions.query({ name: "geolocation" });
+    return status.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
 export default function LocationModal() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
@@ -19,14 +66,40 @@ export default function LocationModal() {
   // Geolocation states
   const [locStatus, setLocStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [locationName, setLocationName] = useState<string>("");
-  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [userCoords, setUserCoords] = useState<Coords | null>(null);
 
   const isQrMenu = pathname?.startsWith("/self");
 
   useEffect(() => {
     if (pathname?.startsWith("/self/")) return;
-    const openTimer = setTimeout(() => setIsOpen(true), 500);
-    return () => clearTimeout(openTimer);
+    if (readSavedLocation()) return;
+
+    let cancelled = false;
+    let openTimer: ReturnType<typeof setTimeout> | undefined;
+    const openModal = () => {
+      if (!cancelled) openTimer = setTimeout(() => setIsOpen(true), 500);
+    };
+
+    // If the browser already allows location, save it quietly instead of asking again.
+    isGeolocationGranted().then((granted) => {
+      if (cancelled) return;
+      if (!granted || !("geolocation" in navigator)) return openModal();
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (cancelled) return;
+          const { latitude, longitude } = position.coords;
+          saveLocation("delivery", "GPS Location Detected", { lat: latitude, lng: longitude });
+          setShowBanner(true);
+        },
+        openModal,
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(openTimer);
+    };
   }, [pathname]);
 
   const handleFetchLocation = () => {
@@ -62,18 +135,7 @@ export default function LocationModal() {
   const handleSelect = () => {
     if (orderType === "delivery" && locStatus !== "success") return;
 
-    sessionStorage.setItem(
-      "userLocation",
-      JSON.stringify({
-        orderType,
-        city: "Lahore",
-        deliveryZone: "Samanabad",
-        branch: "Zee Food Gallery - Samanabad",
-        address: orderType === "pickup" ? PICKUP_ADDRESS : locationName,
-        coordinates: userCoords,
-        timestamp: new Date().toISOString(),
-      }),
-    );
+    saveLocation(orderType, orderType === "pickup" ? PICKUP_ADDRESS : locationName, userCoords);
     setIsOpen(false);
     setShowBanner(true);
   };
