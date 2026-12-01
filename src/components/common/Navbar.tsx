@@ -40,8 +40,8 @@ export default function Navbar() {
   } = useSelfOrder();
 
   const totalItems = cartItems.reduce((total: number, entry: any) => total + (entry?.quantity || 0), 0);
-  const deliveryCharges = isSelfOrder ? 0 : 150;
-  const total = cartTotal + (cartTotal > 0 ? deliveryCharges : 0);
+  // No delivery charges on the web: the total is the cart subtotal.
+  const total = cartTotal;
   const isQrMenu = pathname?.startsWith("/self");
 
   useEffect(() => {
@@ -99,7 +99,6 @@ export default function Navbar() {
 
     msg += "\n━━━━━━━━━━━━━━━━━━━\n";
     msg += `📦 Subtotal: Rs. ${cartTotal.toLocaleString()}\n`;
-    msg += `🛵 Delivery Fee: Rs. ${deliveryCharges}\n`;
     msg += `💰 *Grand Total: Rs. ${total.toLocaleString()}*\n`;
     msg += "━━━━━━━━━━━━━━━━━━━\n\n";
     msg += "*Please confirm my order. Thank you! 🙏*";
@@ -377,12 +376,6 @@ export default function Navbar() {
                   <span>Subtotal</span>
                   <span className="font-semibold text-brand-dark">Rs. {cartTotal.toLocaleString()}</span>
                 </div>
-                {!isSelfOrder ? (
-                  <div className="flex justify-between">
-                    <span>Delivery Fee</span>
-                    <span className="font-semibold text-brand-dark">Rs. {deliveryCharges}</span>
-                  </div>
-                ) : null}
               </div>
               <div className="mb-6 flex items-end justify-between border-t border-brand-primary/10 pt-4">
                 <span className="text-base font-bold text-brand-dark">Total</span>
